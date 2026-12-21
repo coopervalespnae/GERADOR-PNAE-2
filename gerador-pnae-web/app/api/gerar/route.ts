@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import * as XLSX from 'xlsx';
-import {Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,AlignmentType,HeadingLevel,PageBreak} from 'docx';
+import {Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,TableLayoutType,AlignmentType,HeadingLevel,PageBreak} from 'docx';
 export const runtime='nodejs';
 const money=(n:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n)||0);
 const num=(n:number)=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0);
@@ -8,7 +8,11 @@ const str=(v:any)=>v===undefined||v===null?'':String(v).trim();
 const norm=(v:any)=>str(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
 const val=(wb:XLSX.WorkBook,sn:string,cell:string)=>wb.Sheets[sn]?.[cell]?.v;
 function p(text:string,bold=false){return new Paragraph({spacing:{after:100},children:[new TextRun({text,bold})]});}
-function table(headers:string[],rows:string[][]){return new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({tableHeader:true,children:headers.map(x=>new TableCell({children:[new Paragraph({children:[new TextRun({text:x,bold:true,size:18})]})]}))}),...rows.map(row=>new TableRow({children:row.map(x=>new TableCell({children:[new Paragraph({children:[new TextRun({text:String(x),size:17})]})]}))}))]});}
+function table(headers:string[],rows:string[][]){
+ const widths=headers.length===7?[500,2050,1050,1450,1450,1250,1550]:headers.length===6?[500,2400,900,1450,1550,1500]:headers.length===2?[2600,6700]:headers.map(()=>Math.floor(9300/headers.length));
+ const cell=(text:string,i:number,header:boolean)=>new TableCell({width:{size:widths[i],type:WidthType.DXA},margins:{top:65,bottom:65,left:75,right:75},children:[new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:0,after:0},children:[new TextRun({text:String(text),bold:header,size:header?17:16})]})]});
+ return new Table({width:{size:9300,type:WidthType.DXA},columnWidths:widths,layout:TableLayoutType.FIXED,rows:[new TableRow({tableHeader:true,cantSplit:true,children:headers.map((x,i)=>cell(x,i,true))}),...rows.map(row=>new TableRow({cantSplit:true,children:row.map((x,i)=>cell(x,i,false))}))]});
+}
 export async function POST(req:NextRequest){try{
  const fd=await req.formData();const file=fd.get('arquivo');if(!(file instanceof File))return NextResponse.json({error:'Selecione uma planilha Excel.'},{status:400});
  if(!/\.(xlsx|xlsm)$/i.test(file.name))return NextResponse.json({error:'Formato inválido. Envie um arquivo .xlsx ou .xlsm.'},{status:400});
@@ -47,6 +51,6 @@ export async function POST(req:NextRequest){try{
  docChildren.push(table(['Agricultor(a)','Crédito informado','Total lançado','Saldo (crédito − lançado)','Situação'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),money(v),c===null||c===undefined||Number.isNaN(c)?'—':money(c-v),c===null||c===undefined||Number.isNaN(c)?'CRÉDITO AUSENTE':v>c+0.01?'ACIMA DO CRÉDITO':v<c-0.01?'ABAIXO DO CRÉDITO':'CONFERE'];})));
  docChildren.push(new Paragraph({text:'ALERTAS E DIVERGÊNCIAS IDENTIFICADAS',heading:HeadingLevel.HEADING_2}));if(warnings.length){for(const w of warnings)docChildren.push(p('• '+w));}else docChildren.push(p('Nenhuma inconsistência estrutural foi identificada nas conferências automáticas.'));
  docChildren.push(p(`Total geral dos lançamentos: ${money(total)}. A aba "BASE DO PROEJTO" está vazia nesta versão da planilha; portanto, não foi possível comparar as quantidades com a previsão do edital.`));
- const doc=new Document({sections:[{properties:{page:{margin:{top:850,right:850,bottom:850,left:850}}},children:docChildren}]});const out=await Packer.toBuffer(doc);
+ const doc=new Document({sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:720,right:720,bottom:720,left:720}}},children:docChildren}]});const out=await Packer.toBuffer(doc);
  return new NextResponse(new Uint8Array(out),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':'attachment; filename="Projeto_PNAE_COOPERVALES.docx"','Cache-Control':'no-store'}});
  }catch(err:any){console.error(err);return NextResponse.json({error:'Não foi possível processar a planilha. Confira se ela é o modelo PNAE da cooperativa. Detalhe: '+(err?.message||'erro desconhecido')},{status:500});}}
