@@ -58,14 +58,14 @@ export async function POST(req:NextRequest){try{
  let ix=0;for(const [key,items] of byFarmer){ix++;const f=farmers.get(key)||{};docChildren.push(p(`${ix}. Nome do(a) agricultor(a): ${f.nome||items[0].farmer}`,true));docChildren.push(p(`CPF: ${f.cpf||'Não informado'}     CAF: ${f.caf||'Não informado'}`));docChildren.push(p(`Valor total da proposta do(a) agricultor(a): ${money(items.reduce((a,e)=>a+e.total,0))}`,true));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade','Preço unitário','Preço total'],items.map((e:any,i:number)=>[String(i+1),e.product,e.unit,num(e.qty),money(e.price),money(e.total)])));docChildren.push(p(' '));}
  docChildren.push(new Paragraph({text:'6. TOTALIZAÇÃO DOS ALIMENTOS E VALOR TOTAL DO PROJETO',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade total','Preço médio','Preço total'],[...byProduct.entries()].map(([key,items],i)=>{const q=items.reduce((a,e)=>a+e.qty,0),v=items.reduce((a,e)=>a+e.total,0);return[String(i+1),items[0].product,items[0].unit,num(q),money(q?v/q:0),money(v)]})));docChildren.push(p(`VALOR TOTAL DO PROJETO: ${money(total)}`,true));
  docChildren.push(new Paragraph({text:'7. VALOR TOTAL DA PROPOSTA POR AGRICULTOR(A)',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Agricultor(a)','Valor no projeto','Crédito informado','Saldo do crédito'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,money(v),c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),c===null||c===undefined||Number.isNaN(c)?'Não calculado':money(c-v)];})));
- const fileBase=file.name.replace(/\\.(xlsx|xlsm)$/i,'').replace(/[_-]+/g,' ').trim();
+ const fileBase=file.name.replace(/\.(xlsx|xlsm)$/i,'').replace(/[_-]+/g,' ').trim();
  const fileNorm=norm(fileBase);
  const municipality=fileNorm.includes('FIGUEIROPOLIS')?'Figueirópolis/MT':'';
- const resolveDeclaration=(cell:string)=>{let t=declarationText(wb,cell,coop);if(municipality)t=t.replace(/\\[MUNIC[IÍ]PIO\\/UF\\]/gi,municipality);return t;};
+ const resolveDeclaration=(cell:string)=>{let t=declarationText(wb,cell,coop);if(municipality)t=t.replace(/\[MUNIC[IÍ]PIO\/UF\]/gi,municipality);return t;};
  const declaracaoPropria=resolveDeclaration('A4');
  const declaracaoLimite=resolveDeclaration('A14');
  if(!municipality)warnings.push('Município de atendimento não identificado no nome do arquivo; preencher nas declarações.');
- if(/\\[PREENCHER\\]/i.test(declaracaoPropria)||/\\[PREENCHER\\]/i.test(declaracaoLimite))warnings.push('Número da Chamada Pública não informado na planilha; preencher nas declarações.');
+ if(/\[PREENCHER\]/i.test(declaracaoPropria)||/\[PREENCHER\]/i.test(declaracaoLimite))warnings.push('Número da Chamada Pública não informado na planilha; preencher nas declarações.');
 
  docChildren.push(new Paragraph({children:[new PageBreak()]}));
  docChildren.push(new Paragraph({text:'8. DECLARAÇÃO DE PRODUÇÃO PRÓPRIA',heading:HeadingLevel.HEADING_1}));
