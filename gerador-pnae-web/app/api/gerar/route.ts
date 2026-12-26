@@ -60,7 +60,7 @@ export async function POST(req:NextRequest){try{
  docChildren.push(new Paragraph({text:'7. VALOR TOTAL DA PROPOSTA POR AGRICULTOR(A)',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Agricultor(a)','Valor no projeto','Crédito informado','Saldo do crédito'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,money(v),c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),c===null||c===undefined||Number.isNaN(c)?'Não calculado':money(c-v)];})));
  const callData={numero:str(val(wb,'DADOS DA CHAMADA','B4')),data:str(val(wb,'DADOS DA CHAMADA','B5')),entidade:str(val(wb,'DADOS DA CHAMADA','B6')),cnpjEntidade:str(val(wb,'DADOS DA CHAMADA','B7')),municipio:str(val(wb,'DADOS DA CHAMADA','B8')),uf:str(val(wb,'DADOS DA CHAMADA','B9'))||'MT',localEntrega:str(val(wb,'DADOS DA CHAMADA','B10')),dataProjeto:str(val(wb,'DADOS DA CHAMADA','B11'))};
  const municipality=callData.municipio?(callData.uf?`${callData.municipio}/${callData.uf}`:callData.municipio):'';
- const resolveDeclaration=(cell:string)=>{let t=declarationText(wb,cell,coop);if(callData.numero)t=t.replace(/\\[PREENCHER\\]/gi,callData.numero);if(municipality)t=t.replace(/\\[MUNIC[IÍ]PIO\\/UF\\]/gi,municipality);return t;};
+ const resolveDeclaration=(cell:string)=>{let t=declarationText(wb,cell,coop);if(callData.numero)t=t.replace(/\[PREENCHER\]/gi,callData.numero);if(municipality)t=t.replace(/\[MUNIC[IÍ]PIO\/UF\]/gi,municipality);if(callData.entidade)t=t.replace(/para atendimento em\s+\[MUNIC[IÍ]PIO\/UF\]/i,'para atendimento à '+callData.entidade+(municipality?' – '+municipality:''));return t;};
  const declaracaoPropria=resolveDeclaration('A4');
  const declaracaoLimite=resolveDeclaration('A14');
  if(!callData.numero)warnings.push('Número da Chamada Pública não informado na aba DADOS DA CHAMADA.');if(!callData.municipio)warnings.push('Município de atendimento não informado na aba DADOS DA CHAMADA.');
@@ -70,14 +70,14 @@ export async function POST(req:NextRequest){try{
  docChildren.push(new Paragraph({text:'8. DECLARAÇÃO DE PRODUÇÃO PRÓPRIA',heading:HeadingLevel.HEADING_1}));
  docChildren.push(p('DECLARAÇÃO DE PRODUÇÃO PRÓPRIA (Grupo Formal)',true));
  docChildren.push(p(declaracaoPropria||'Texto da declaração não localizado na aba DECLARACOES.'));
- docChildren.push(p(municipality?`Local/data: ${municipality}, ____ de __________________ de ______.`:str(val(wb,'DECLARACOES','A6'))));
+ docChildren.push(p('Local/data: '+(municipality||'[MUNICÍPIO/UF]')+', '+(callData.dataProjeto||'____ de __________________ de ______')+'.'));
  docChildren.push(p(str(val(wb,'DECLARACOES','A7'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A9'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A10'))));
  docChildren.push(new Paragraph({children:[new PageBreak()]}));
  docChildren.push(new Paragraph({text:'9. DECLARAÇÃO DE CONTROLE DO LIMITE INDIVIDUAL',heading:HeadingLevel.HEADING_1}));
  docChildren.push(p(declaracaoLimite||'Texto da declaração não localizado na aba DECLARACOES.'));
- docChildren.push(p(municipality?`Local/data: ${municipality}, ____ de __________________ de ______.`:str(val(wb,'DECLARACOES','A16'))));
+ docChildren.push(p('Local/data: '+(municipality||'[MUNICÍPIO/UF]')+', '+(callData.dataProjeto||'____ de __________________ de ______')+'.'));
  docChildren.push(p(str(val(wb,'DECLARACOES','A17'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A19'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A20'))));
