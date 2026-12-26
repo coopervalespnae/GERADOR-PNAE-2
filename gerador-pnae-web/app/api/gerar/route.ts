@@ -8,11 +8,12 @@ const str=(v:any)=>v===undefined||v===null?'':String(v).trim();
 const norm=(v:any)=>str(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
 const val=(wb:XLSX.WorkBook,sn:string,cell:string)=>wb.Sheets[sn]?.[cell]?.v;
 function declarationText(wb:XLSX.WorkBook,cell:string,coop:any){
- const c=wb.Sheets.DECLARACOES?.[cell]; const formula=String(c?.f||'');
- if(!formula) return str(c?.v);
- const re=/"((?:[^"]|"")*)"|DADOS_COOPERATIVA!\\$?([A-Z]+)\\$?(\\d+)/g; let out=''; let m:RegExpExecArray|null;
- while((m=re.exec(formula))!==null){ if(m[1]!==undefined) out+=m[1].replace(/""/g,'"'); else { const ref=m[2]+m[3]; out+=str(wb.Sheets.DADOS_COOPERATIVA?.[ref]?.v); } }
- return out.replace(/\\s+/g,' ').trim();
+ const formula=String(wb.Sheets.DECLARACOES?.[cell]?.f||'');
+ if(!formula) return str(wb.Sheets.DECLARACOES?.[cell]?.v);
+ const parts=[...formula.matchAll(/"((?:[^"]|"")*)"/g)].map(m=>m[1].replace(/""/g,'"'));
+ if(cell==='A4') return [parts[0]||'',coop.cnpj,parts[1]||'',coop.representante,parts[2]||'',coop.cpfRep,...parts.slice(3)].join('').replace(/\\s+/g,' ').trim();
+ if(cell==='A14') return [parts[0]||'',coop.representante,parts[1]||'',coop.cpfRep,...parts.slice(2)].join('').replace(/\\s+/g,' ').trim();
+ return parts.join('').trim();
 }
 function p(text:string,bold=false){return new Paragraph({spacing:{after:100},children:[new TextRun({text,bold})]});}
 function table(headers:string[],rows:string[][]){
