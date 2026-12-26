@@ -8,6 +8,15 @@ export const runtime='nodejs';
 const money=(n:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n)||0);
 const num=(n:number)=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0);
 const str=(v:any)=>v===undefined||v===null?'':String(v).trim();
+const formatDate=(v:any)=>{
+ if(v===undefined||v===null||v==='')return '';
+ if(v instanceof Date&&!Number.isNaN(v.getTime()))return new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'}).format(v);
+ const s=String(v).trim();
+ const d=new Date(s);
+ if(!Number.isNaN(d.getTime())&&/[T]|GMT|UTC|Z$/.test(s))return new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'}).format(d);
+ if(/^\\d{4}-\\d{2}-\\d{2}$/.test(s)){const [y,m,day]=s.split('-');return day+'/'+m+'/'+y;}
+ return s;
+};
 const norm=(v:any)=>str(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
 const val=(wb:XLSX.WorkBook,sn:string,cell:string)=>wb.Sheets[sn]?.[cell]?.v;
 function declarationText(wb:XLSX.WorkBook,cell:string,coop:any){
@@ -48,7 +57,7 @@ export async function POST(req:NextRequest){try{
  if(!entries.length)return NextResponse.json({error:'Não encontrei lançamentos preenchidos na aba LANCAMENTOS.'},{status:400});
  if(!coop.nome||!coop.cnpj||!coop.representante)warnings.push('Dados institucionais incompletos na aba DADOS_COOPERATIVA.');
  const byFarmer=new Map<string,any[]>(),byProduct=new Map<string,any[]>();for(const e of entries){if(!byFarmer.has(e.farmerKey))byFarmer.set(e.farmerKey,[]);byFarmer.get(e.farmerKey)!.push(e);if(!byProduct.has(norm(e.product)))byProduct.set(norm(e.product),[]);byProduct.get(norm(e.product))!.push(e);}
- const callData={numero:str(val(wb,'DADOS DA CHAMADA','B4')),data:str(val(wb,'DADOS DA CHAMADA','B5')),entidade:str(val(wb,'DADOS DA CHAMADA','B6')),cnpjEntidade:str(val(wb,'DADOS DA CHAMADA','B7')),municipio:str(val(wb,'DADOS DA CHAMADA','B8')),uf:str(val(wb,'DADOS DA CHAMADA','B9'))||'MT',localEntrega:str(val(wb,'DADOS DA CHAMADA','B10')),dataProjeto:str(val(wb,'DADOS DA CHAMADA','B11'))};
+ const callData={numero:str(val(wb,'DADOS DA CHAMADA','B4')),data:formatDate(val(wb,'DADOS DA CHAMADA','B5')),entidade:str(val(wb,'DADOS DA CHAMADA','B6')),cnpjEntidade:str(val(wb,'DADOS DA CHAMADA','B7')),municipio:str(val(wb,'DADOS DA CHAMADA','B8')),uf:str(val(wb,'DADOS DA CHAMADA','B9'))||'MT',localEntrega:str(val(wb,'DADOS DA CHAMADA','B10')),dataProjeto:formatDate(val(wb,'DADOS DA CHAMADA','B11'))};
  const municipality=callData.municipio?(callData.uf?`${callData.municipio}/${callData.uf}`:callData.municipio):'';
  const total=entries.reduce((a,e)=>a+e.total,0);const docChildren:any[]=[];
  docChildren.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:100},children:[new TextRun({text:'PROJETO DE VENDA DE ALIMENTOS DA AGRICULTURA FAMILIAR PARA O PNAE',bold:true,size:27})]}));docChildren.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:250},children:[new TextRun({text:'GRUPO FORMAL – COOPERVALES',bold:true,size:24})]}));docChildren.push(p(`Chamada Pública nº: ${callData.numero||'__________________________'}     Data: ${callData.data||'____/____/________'}`));
@@ -60,7 +69,8 @@ export async function POST(req:NextRequest){try{
  let ix=0;for(const [key,items] of byFarmer){ix++;const f=farmers.get(key)||{};docChildren.push(p(`${ix}. Nome do(a) agricultor(a): ${f.nome||items[0].farmer}`,true));docChildren.push(p(`CPF: ${f.cpf||'Não informado'}     CAF: ${f.caf||'Não informado'}`));docChildren.push(p(`Valor total da proposta do(a) agricultor(a): ${money(items.reduce((a,e)=>a+e.total,0))}`,true));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade','Preço unitário','Preço total'],items.map((e:any,i:number)=>[String(i+1),e.product,e.unit,num(e.qty),money(e.price),money(e.total)])));docChildren.push(p(' '));}
  docChildren.push(new Paragraph({text:'6. TOTALIZAÇÃO DOS ALIMENTOS E VALOR TOTAL DO PROJETO',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade total','Preço médio','Preço total'],[...byProduct.entries()].map(([key,items],i)=>{const q=items.reduce((a,e)=>a+e.qty,0),v=items.reduce((a,e)=>a+e.total,0);return[String(i+1),items[0].product,items[0].unit,num(q),money(q?v/q:0),money(v)]})));docChildren.push(p(`VALOR TOTAL DO PROJETO: ${money(total)}`,true));
  docChildren.push(new Paragraph({text:'7. VALOR TOTAL DA PROPOSTA POR AGRICULTOR(A)',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Agricultor(a)','Valor no projeto','Crédito informado','Saldo do crédito'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,money(v),c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),c===null||c===undefined||Number.isNaN(c)?'Não calculado':money(c-v)];})));
- const resolveDeclaration=(cell:string)=>{let t=declarationText(wb,cell,coop);const atendimento=callData.entidade?(callData.municipio?`${callData.entidade} – ${municipality}`:callData.entidade):municipality;if(callData.numero)t=t.split('[PREENCHER]').join(callData.numero);if(atendimento)t=t.split('[MUNICÍPIO/UF]').join(atendimento).split('[MUNICIPIO/UF]').join(atendimento);return t;};
+ const resolveText=(value:string)=>{let t=value;const atendimento=municipality;if(callData.numero)t=t.split('[PREENCHER]').join(callData.numero);if(atendimento)t=t.split('[MUNICÍPIO/UF]').join(atendimento).split('[MUNICIPIO/UF]').join(atendimento);if(callData.dataProjeto)t=t.split('____ de __________________ de ______').join(callData.dataProjeto);return t;};
+ const resolveDeclaration=(cell:string)=>resolveText(declarationText(wb,cell,coop));
  const declaracaoPropria=resolveDeclaration('A4');
  const declaracaoLimite=resolveDeclaration('A14');
  if(!callData.numero)warnings.push('Número da Chamada Pública não informado na aba DADOS DA CHAMADA.');
