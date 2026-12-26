@@ -7,6 +7,13 @@ const num=(n:number)=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,max
 const str=(v:any)=>v===undefined||v===null?'':String(v).trim();
 const norm=(v:any)=>str(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
 const val=(wb:XLSX.WorkBook,sn:string,cell:string)=>wb.Sheets[sn]?.[cell]?.v;
+function declarationText(wb:XLSX.WorkBook,cell:string,coop:any){
+ const c=wb.Sheets.DECLARACOES?.[cell]; const formula=String(c?.f||'');
+ if(!formula) return str(c?.v);
+ const re=/"((?:[^"]|"")*)"|DADOS_COOPERATIVA!\\$?([A-Z]+)\\$?(\\d+)/g; let out=''; let m:RegExpExecArray|null;
+ while((m=re.exec(formula))!==null){ if(m[1]!==undefined) out+=m[1].replace(/""/g,'"'); else { const ref=m[2]+m[3]; out+=str(wb.Sheets.DADOS_COOPERATIVA?.[ref]?.v); } }
+ return out.replace(/\\s+/g,' ').trim();
+}
 function p(text:string,bold=false){return new Paragraph({spacing:{after:100},children:[new TextRun({text,bold})]});}
 function table(headers:string[],rows:string[][]){
  const widths=headers.length===7?[500,2050,1050,1450,1450,1250,1550]:headers.length===6?[500,2400,900,1450,1550,1500]:headers.length===2?[2600,6700]:headers.map(()=>Math.floor(9300/headers.length));
@@ -18,7 +25,7 @@ export async function POST(req:NextRequest){try{
  if(!/\.(xlsx|xlsm)$/i.test(file.name))return NextResponse.json({error:'Formato inválido. Envie um arquivo .xlsx ou .xlsm.'},{status:400});
  const bytes=Buffer.from(await file.arrayBuffer());if(bytes.length>12*1024*1024)return NextResponse.json({error:'Arquivo acima de 12 MB.'},{status:400});
  const wb=XLSX.read(bytes,{type:'buffer',cellDates:true,cellNF:false,cellText:false});
- const required=['DADOS_COOPERATIVA','AGRICULTORES','PRODUTOS','LANCAMENTOS'];for(const s of required)if(!wb.Sheets[s])return NextResponse.json({error:`A planilha não contém a aba obrigatória "${s}". Use o modelo de projetos PNAE da cooperativa.`},{status:400});
+ const required=['DADOS_COOPERATIVA','AGRICULTORES','PRODUTOS','LANCAMENTOS','DECLARACOES'];for(const s of required)if(!wb.Sheets[s])return NextResponse.json({error:`A planilha não contém a aba obrigatória "${s}". Use o modelo de projetos PNAE da cooperativa.`},{status:400});
  const coop={nome:str(val(wb,'DADOS_COOPERATIVA','B5')),cnpj:str(val(wb,'DADOS_COOPERATIVA','D5')),caf:str(val(wb,'DADOS_COOPERATIVA','B6')),email:str(val(wb,'DADOS_COOPERATIVA','D6')),telefone:str(val(wb,'DADOS_COOPERATIVA','B7')),endereco:str(val(wb,'DADOS_COOPERATIVA','D7')),associados:str(val(wb,'DADOS_COOPERATIVA','B8')),representante:str(val(wb,'DADOS_COOPERATIVA','B9')),cpfRep:str(val(wb,'DADOS_COOPERATIVA','D9')),emailRep:str(val(wb,'DADOS_COOPERATIVA','B10')),telRep:str(val(wb,'DADOS_COOPERATIVA','D10')),telAlt:str(val(wb,'DADOS_COOPERATIVA','B11')),endRep:str(val(wb,'DADOS_COOPERATIVA','D11')),banco:str(val(wb,'DADOS_COOPERATIVA','B12')),agencia:str(val(wb,'DADOS_COOPERATIVA','D12')),conta:str(val(wb,'DADOS_COOPERATIVA','B13')),pix:str(val(wb,'DADOS_COOPERATIVA','D13'))};
  const ao=XLSX.utils.sheet_to_json<any[]>(wb.Sheets.AGRICULTORES,{header:1,raw:true,defval:''});const farmers=new Map<string,any>();const warnings:string[]=[];
  for(let i=4;i<ao.length;i++){const r=ao[i]||[];const name=str(r[1]);if(!name)continue;const key=norm(name);if(farmers.has(key))warnings.push(`Nome de agricultor repetido na aba AGRICULTORES: ${name}.`);farmers.set(key,{nome:name,cpf:str(r[2]),caf:str(r[3]),segmento:str(r[4]),genero:str(r[5]),local:str(r[6]),credito:r[7]===''?null:Number(r[7])});}
@@ -45,8 +52,21 @@ export async function POST(req:NextRequest){try{
  let ix=0;for(const [key,items] of byFarmer){ix++;const f=farmers.get(key)||{};docChildren.push(p(`${ix}. Nome do(a) agricultor(a): ${f.nome||items[0].farmer}`,true));docChildren.push(p(`CPF: ${f.cpf||'Não informado'}     CAF: ${f.caf||'Não informado'}`));docChildren.push(p(`Valor total da proposta do(a) agricultor(a): ${money(items.reduce((a,e)=>a+e.total,0))}`,true));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade','Preço unitário','Preço total'],items.map((e:any,i:number)=>[String(i+1),e.product,e.unit,num(e.qty),money(e.price),money(e.total)])));docChildren.push(p(' '));}
  docChildren.push(new Paragraph({text:'6. TOTALIZAÇÃO DOS ALIMENTOS E VALOR TOTAL DO PROJETO',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade total','Preço médio','Preço total'],[...byProduct.entries()].map(([key,items],i)=>{const q=items.reduce((a,e)=>a+e.qty,0),v=items.reduce((a,e)=>a+e.total,0);return[String(i+1),items[0].product,items[0].unit,num(q),money(q?v/q:0),money(v)]})));docChildren.push(p(`VALOR TOTAL DO PROJETO: ${money(total)}`,true));
  docChildren.push(new Paragraph({text:'7. VALOR TOTAL DA PROPOSTA POR AGRICULTOR(A)',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Agricultor(a)','Valor no projeto','Crédito informado','Saldo do crédito'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,money(v),c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),c===null||c===undefined||Number.isNaN(c)?'Não calculado':money(c-v)];})));
- docChildren.push(new Paragraph({text:'8. DECLARAÇÃO DE PRODUÇÃO PRÓPRIA',heading:HeadingLevel.HEADING_1}));docChildren.push(p(`${coop.nome}, inscrita no CNPJ sob o nº ${coop.cnpj}, representada por ${coop.representante}, CPF nº ${coop.cpfRep}, declara, para os devidos fins, que os produtos relacionados neste Projeto de Venda são produzidos pelos próprios cooperados da COOPERVALES, destinados ao fornecimento de gêneros alimentícios oriundos da Agricultura Familiar, no âmbito da Chamada Pública nº ____________________, para atendimento no município de ____________________/____.`));docChildren.push(p('E por ser esta a expressão da verdade, declaro e assino a presente.'));docChildren.push(p('Local/data: ____________________________, ____ de __________________ de ______.'));docChildren.push(p('____________________________________________'));docChildren.push(p('Representante Legal (Grupo Formal)'));
- docChildren.push(new Paragraph({text:'9. DECLARAÇÃO DE CONTROLE DO LIMITE INDIVIDUAL',heading:HeadingLevel.HEADING_1}));docChildren.push(p(`Eu, ${coop.representante}, CPF nº ${coop.cpfRep}, representante legal da ${coop.nome}, declaro, para os devidos fins, que será de minha total responsabilidade o controle do limite individual dos produtos fornecidos por cada associado, conforme consta da relação de produtos e fornecedores deste Projeto de Venda, no âmbito da Chamada Pública nº ____________________, para atendimento no município de ____________________/____.`));docChildren.push(p('Local/data: ____________________________, ____ de __________________ de ______.'));docChildren.push(p('____________________________________________'));docChildren.push(p('Representante Legal (Grupo Formal)'));
+ const declaracaoPropria=declarationText(wb,'A4',coop);
+ const declaracaoLimite=declarationText(wb,'A14',coop);
+ docChildren.push(new Paragraph({text:'8. DECLARAÇÃO DE PRODUÇÃO PRÓPRIA',heading:HeadingLevel.HEADING_1}));
+ docChildren.push(p('DECLARAÇÃO DE PRODUÇÃO PRÓPRIA (Grupo Formal)',true));
+ docChildren.push(p(declaracaoPropria||'Texto da declaração não localizado na aba DECLARACOES.'));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A6'))));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A7'))));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A9'))));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A10'))));
+ docChildren.push(new Paragraph({text:'9. DECLARAÇÃO DE CONTROLE DO LIMITE INDIVIDUAL',heading:HeadingLevel.HEADING_1}));
+ docChildren.push(p(declaracaoLimite||'Texto da declaração não localizado na aba DECLARACOES.'));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A16'))));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A17'))));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A19'))));
+ docChildren.push(p(str(val(wb,'DECLARACOES','A20'))));
  docChildren.push(new Paragraph({children:[new PageBreak()]}));docChildren.push(new Paragraph({text:'CONFERÊNCIA INTERNA – REVISAR ANTES DE PROTOCOLAR',heading:HeadingLevel.HEADING_1}));docChildren.push(p('Esta página é de conferência interna. Não substitui a análise do edital nem a validação documental. O sistema não corrige os valores automaticamente.'));
  docChildren.push(table(['Agricultor(a)','Crédito informado','Total lançado','Saldo (crédito − lançado)','Situação'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),money(v),c===null||c===undefined||Number.isNaN(c)?'—':money(c-v),c===null||c===undefined||Number.isNaN(c)?'CRÉDITO AUSENTE':v>c+0.01?'ACIMA DO CRÉDITO':v<c-0.01?'ABAIXO DO CRÉDITO':'CONFERE'];})));
  docChildren.push(new Paragraph({text:'ALERTAS E DIVERGÊNCIAS IDENTIFICADAS',heading:HeadingLevel.HEADING_2}));if(warnings.length){for(const w of warnings)docChildren.push(p('• '+w));}else docChildren.push(p('Nenhuma inconsistência estrutural foi identificada nas conferências automáticas.'));
