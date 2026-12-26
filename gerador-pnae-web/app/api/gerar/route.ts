@@ -49,7 +49,7 @@ export async function POST(req:NextRequest){try{
  if(!coop.nome||!coop.cnpj||!coop.representante)warnings.push('Dados institucionais incompletos na aba DADOS_COOPERATIVA.');
  const byFarmer=new Map<string,any[]>(),byProduct=new Map<string,any[]>();for(const e of entries){if(!byFarmer.has(e.farmerKey))byFarmer.set(e.farmerKey,[]);byFarmer.get(e.farmerKey)!.push(e);if(!byProduct.has(norm(e.product)))byProduct.set(norm(e.product),[]);byProduct.get(norm(e.product))!.push(e);}
  const total=entries.reduce((a,e)=>a+e.total,0);const docChildren:any[]=[];
- docChildren.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:100},children:[new TextRun({text:'PROJETO DE VENDA DE ALIMENTOS DA AGRICULTURA FAMILIAR PARA O PNAE',bold:true,size:27})]}));docChildren.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:250},children:[new TextRun({text:'GRUPO FORMAL – COOPERVALES',bold:true,size:24})]}));docChildren.push(p('Chamada Pública nº: __________________________     Data: ____/____/________'));
+ docChildren.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:100},children:[new TextRun({text:'PROJETO DE VENDA DE ALIMENTOS DA AGRICULTURA FAMILIAR PARA O PNAE',bold:true,size:27})]}));docChildren.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:250},children:[new TextRun({text:'GRUPO FORMAL – COOPERVALES',bold:true,size:24})]}));docChildren.push(p(`Chamada Pública nº: ${callData.numero||'__________________________'}     Data: ${callData.data||'____/____/________'}`));
  docChildren.push(new Paragraph({text:'1. DADOS DO GRUPO FORMAL',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Campo','Informação'],[['Nome do Grupo Formal',coop.nome],['CNPJ',coop.cnpj],['Nº do CAF Pessoa Jurídica (PJ)',coop.caf],['E-mail',coop.email],['Telefone',coop.telefone],['Endereço',coop.endereco],['Nº de associados/cooperados',coop.associados],['Nº de participantes com CAF PF no projeto',String(byFarmer.size)]]));
  docChildren.push(new Paragraph({text:'2. REPRESENTANTE LEGAL',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Campo','Informação'],[['Nome do representante legal',coop.representante],['CPF',coop.cpfRep],['E-mail',coop.emailRep],['Telefone',coop.telRep],['Telefone alternativo',coop.telAlt],['Endereço',coop.endRep]]));
  docChildren.push(new Paragraph({text:'3. DADOS BANCÁRIOS (COOPERATIVA, ASSOCIAÇÃO, EFR)',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Campo','Informação'],[['Banco',coop.banco],['Agência',coop.agencia],['Conta corrente',coop.conta],['PIX',coop.pix]]));
@@ -58,27 +58,26 @@ export async function POST(req:NextRequest){try{
  let ix=0;for(const [key,items] of byFarmer){ix++;const f=farmers.get(key)||{};docChildren.push(p(`${ix}. Nome do(a) agricultor(a): ${f.nome||items[0].farmer}`,true));docChildren.push(p(`CPF: ${f.cpf||'Não informado'}     CAF: ${f.caf||'Não informado'}`));docChildren.push(p(`Valor total da proposta do(a) agricultor(a): ${money(items.reduce((a,e)=>a+e.total,0))}`,true));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade','Preço unitário','Preço total'],items.map((e:any,i:number)=>[String(i+1),e.product,e.unit,num(e.qty),money(e.price),money(e.total)])));docChildren.push(p(' '));}
  docChildren.push(new Paragraph({text:'6. TOTALIZAÇÃO DOS ALIMENTOS E VALOR TOTAL DO PROJETO',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Nº','Alimento','Unidade','Quantidade total','Preço médio','Preço total'],[...byProduct.entries()].map(([key,items],i)=>{const q=items.reduce((a,e)=>a+e.qty,0),v=items.reduce((a,e)=>a+e.total,0);return[String(i+1),items[0].product,items[0].unit,num(q),money(q?v/q:0),money(v)]})));docChildren.push(p(`VALOR TOTAL DO PROJETO: ${money(total)}`,true));
  docChildren.push(new Paragraph({text:'7. VALOR TOTAL DA PROPOSTA POR AGRICULTOR(A)',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Agricultor(a)','Valor no projeto','Crédito informado','Saldo do crédito'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,money(v),c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),c===null||c===undefined||Number.isNaN(c)?'Não calculado':money(c-v)];})));
- const fileBase=file.name.replace(/\.(xlsx|xlsm)$/i,'').replace(/[_-]+/g,' ').trim();
- const fileNorm=norm(fileBase);
- const municipality=fileNorm.includes('FIGUEIROPOLIS')?'Figueirópolis/MT':'';
- const resolveDeclaration=(cell:string)=>{let t=declarationText(wb,cell,coop);if(municipality)t=t.replace(/\[MUNIC[IÍ]PIO\/UF\]/gi,municipality);return t;};
+ const callData={numero:str(val(wb,'DADOS DA CHAMADA','B4')),data:str(val(wb,'DADOS DA CHAMADA','B5')),entidade:str(val(wb,'DADOS DA CHAMADA','B6')),cnpjEntidade:str(val(wb,'DADOS DA CHAMADA','B7')),municipio:str(val(wb,'DADOS DA CHAMADA','B8')),uf:str(val(wb,'DADOS DA CHAMADA','B9'))||'MT',localEntrega:str(val(wb,'DADOS DA CHAMADA','B10')),dataProjeto:str(val(wb,'DADOS DA CHAMADA','B11'))};
+ const municipality=callData.municipio?(callData.uf?`${callData.municipio}/${callData.uf}`:callData.municipio):'';
+ const resolveDeclaration=(cell:string)=>{let t=declarationText(wb,cell,coop);if(callData.numero)t=t.replace(/\\[PREENCHER\\]/gi,callData.numero);if(municipality)t=t.replace(/\\[MUNIC[IÍ]PIO\\/UF\\]/gi,municipality);return t;};
  const declaracaoPropria=resolveDeclaration('A4');
  const declaracaoLimite=resolveDeclaration('A14');
- if(!municipality)warnings.push('Município de atendimento não identificado no nome do arquivo; preencher nas declarações.');
- if(/\[PREENCHER\]/i.test(declaracaoPropria)||/\[PREENCHER\]/i.test(declaracaoLimite))warnings.push('Número da Chamada Pública não informado na planilha; preencher nas declarações.');
+ if(!callData.numero)warnings.push('Número da Chamada Pública não informado na aba DADOS DA CHAMADA.');if(!callData.municipio)warnings.push('Município de atendimento não informado na aba DADOS DA CHAMADA.');
+ 
 
  docChildren.push(new Paragraph({children:[new PageBreak()]}));
  docChildren.push(new Paragraph({text:'8. DECLARAÇÃO DE PRODUÇÃO PRÓPRIA',heading:HeadingLevel.HEADING_1}));
  docChildren.push(p('DECLARAÇÃO DE PRODUÇÃO PRÓPRIA (Grupo Formal)',true));
  docChildren.push(p(declaracaoPropria||'Texto da declaração não localizado na aba DECLARACOES.'));
- docChildren.push(p(str(val(wb,'DECLARACOES','A6'))));
+ docChildren.push(p(municipality?`Local/data: ${municipality}, ____ de __________________ de ______.`:str(val(wb,'DECLARACOES','A6'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A7'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A9'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A10'))));
  docChildren.push(new Paragraph({children:[new PageBreak()]}));
  docChildren.push(new Paragraph({text:'9. DECLARAÇÃO DE CONTROLE DO LIMITE INDIVIDUAL',heading:HeadingLevel.HEADING_1}));
  docChildren.push(p(declaracaoLimite||'Texto da declaração não localizado na aba DECLARACOES.'));
- docChildren.push(p(str(val(wb,'DECLARACOES','A16'))));
+ docChildren.push(p(municipality?`Local/data: ${municipality}, ____ de __________________ de ______.`:str(val(wb,'DECLARACOES','A16'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A17'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A19'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A20'))));
