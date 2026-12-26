@@ -81,14 +81,14 @@ export async function POST(req:NextRequest){try{
  docChildren.push(p('DECLARAÇÃO DE PRODUÇÃO PRÓPRIA (Grupo Formal)',true));
  docChildren.push(p(declaracaoPropria||'Texto da declaração não localizado na aba DECLARACOES.'));
  docChildren.push(p('Local/data: '+(municipality||'[MUNICÍPIO/UF]')+', '+(callData.dataProjeto||'____ de __________________ de ______')+'.'));
- docChildren.push(p(str(val(wb,'DECLARACOES','A7'))));
+ // A7 omitida para evitar repetir local/data já gerado.
  docChildren.push(p(str(val(wb,'DECLARACOES','A9'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A10'))));
  docChildren.push(new Paragraph({children:[new PageBreak()]}));
  docChildren.push(new Paragraph({text:'9. DECLARAÇÃO DE CONTROLE DO LIMITE INDIVIDUAL',heading:HeadingLevel.HEADING_1}));
  docChildren.push(p(declaracaoLimite||'Texto da declaração não localizado na aba DECLARACOES.'));
  docChildren.push(p('Local/data: '+(municipality||'[MUNICÍPIO/UF]')+', '+(callData.dataProjeto||'____ de __________________ de ______')+'.'));
- docChildren.push(p(str(val(wb,'DECLARACOES','A17'))));
+ // A17 omitida para evitar repetir local/data já gerado.
  docChildren.push(p(str(val(wb,'DECLARACOES','A19'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A20'))));
  docChildren.push(new Paragraph({children:[new PageBreak()]}));docChildren.push(new Paragraph({text:'CONFERÊNCIA INTERNA – REVISAR ANTES DE PROTOCOLAR',heading:HeadingLevel.HEADING_1}));docChildren.push(p('Esta página é de conferência interna. Não substitui a análise do edital nem a validação documental. O sistema não corrige os valores automaticamente.'));
