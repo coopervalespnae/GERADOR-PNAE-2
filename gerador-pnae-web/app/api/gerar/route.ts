@@ -57,6 +57,7 @@ export async function POST(req:NextRequest){try{
  docChildren.push(new Paragraph({text:'7. VALOR TOTAL DA PROPOSTA POR AGRICULTOR(A)',heading:HeadingLevel.HEADING_1}));docChildren.push(table(['Agricultor(a)','Valor no projeto','Crédito informado','Saldo do crédito'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,money(v),c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),c===null||c===undefined||Number.isNaN(c)?'Não calculado':money(c-v)];})));
  const declaracaoPropria=declarationText(wb,'A4',coop);
  const declaracaoLimite=declarationText(wb,'A14',coop);
+ docChildren.push(new Paragraph({children:[new PageBreak()]}));
  docChildren.push(new Paragraph({text:'8. DECLARAÇÃO DE PRODUÇÃO PRÓPRIA',heading:HeadingLevel.HEADING_1}));
  docChildren.push(p('DECLARAÇÃO DE PRODUÇÃO PRÓPRIA (Grupo Formal)',true));
  docChildren.push(p(declaracaoPropria||'Texto da declaração não localizado na aba DECLARACOES.'));
@@ -64,6 +65,7 @@ export async function POST(req:NextRequest){try{
  docChildren.push(p(str(val(wb,'DECLARACOES','A7'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A9'))));
  docChildren.push(p(str(val(wb,'DECLARACOES','A10'))));
+ docChildren.push(new Paragraph({children:[new PageBreak()]}));
  docChildren.push(new Paragraph({text:'9. DECLARAÇÃO DE CONTROLE DO LIMITE INDIVIDUAL',heading:HeadingLevel.HEADING_1}));
  docChildren.push(p(declaracaoLimite||'Texto da declaração não localizado na aba DECLARACOES.'));
  docChildren.push(p(str(val(wb,'DECLARACOES','A16'))));
@@ -73,7 +75,7 @@ export async function POST(req:NextRequest){try{
  docChildren.push(new Paragraph({children:[new PageBreak()]}));docChildren.push(new Paragraph({text:'CONFERÊNCIA INTERNA – REVISAR ANTES DE PROTOCOLAR',heading:HeadingLevel.HEADING_1}));docChildren.push(p('Esta página é de conferência interna. Não substitui a análise do edital nem a validação documental. O sistema não corrige os valores automaticamente.'));
  docChildren.push(table(['Agricultor(a)','Crédito informado','Total lançado','Saldo (crédito − lançado)','Situação'],[...byFarmer.entries()].map(([key,items])=>{const f=farmers.get(key)||{},v=items.reduce((a,e)=>a+e.total,0),c=f.credito;return[f.nome||items[0].farmer,c===null||c===undefined||Number.isNaN(c)?'Não informado':money(c),money(v),c===null||c===undefined||Number.isNaN(c)?'—':money(c-v),c===null||c===undefined||Number.isNaN(c)?'CRÉDITO AUSENTE':v>c+0.01?'ACIMA DO CRÉDITO':v<c-0.01?'ABAIXO DO CRÉDITO':'CONFERE'];})));
  docChildren.push(new Paragraph({text:'ALERTAS E DIVERGÊNCIAS IDENTIFICADAS',heading:HeadingLevel.HEADING_2}));if(warnings.length){for(const w of warnings)docChildren.push(p('• '+w));}else docChildren.push(p('Nenhuma inconsistência estrutural foi identificada nas conferências automáticas.'));
- docChildren.push(p(`Total geral dos lançamentos: ${money(total)}. A aba "BASE DO PROEJTO" está vazia nesta versão da planilha; portanto, não foi possível comparar as quantidades com a previsão do edital.`));
+ docChildren.push(p(`Total geral dos lançamentos: ${money(total)}. A conferência das quantidades com a previsão do edital depende do preenchimento da aba BASE DO PROJETO, quando disponível.`));
  const brandHeader=new Header({children:[new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:80},children:[new TextRun({text:'COOPERVALES',bold:true,size:18,color:'176B50'}),new TextRun({text:'  |  COOPERATIVA DE AGRICULTURA FAMILIAR E ECONOMIA SOLIDÁRIA DOS VALES MATO-GROSSENSES',size:16,bold:true,color:'333333'})]}),new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:120},children:[new TextRun({text:`CNPJ: ${coop.cnpj}`,size:16,bold:true,color:'333333'})]})]});\n const doc=new Document({styles:{default:{document:{run:{font:'Arial',size:22,color:'222222'},paragraph:{spacing:{after:100}}},heading1:{run:{font:'Arial',size:24,bold:true,color:'176B50'},paragraph:{spacing:{before:180,after:100}}},heading2:{run:{font:'Arial',size:22,bold:true,color:'176B50'}}}},sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:900,right:720,bottom:720,left:720}}},headers:{default:brandHeader},children:docChildren}]});const out=await Packer.toBuffer(doc);
  return new NextResponse(new Uint8Array(out),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':'attachment; filename="Projeto_PNAE_COOPERVALES.docx"','Cache-Control':'no-store'}});
  }catch(err:any){console.error(err);return NextResponse.json({error:'Não foi possível processar a planilha. Confira se ela é o modelo PNAE da cooperativa. Detalhe: '+(err?.message||'erro desconhecido')},{status:500});}}
