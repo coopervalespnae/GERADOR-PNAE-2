@@ -12,8 +12,8 @@ function declarationText(wb:XLSX.WorkBook,cell:string,coop:any){
  const formula=String(wb.Sheets.DECLARACOES?.[cell]?.f||'');
  if(!formula) return str(wb.Sheets.DECLARACOES?.[cell]?.v);
  const parts=[...formula.matchAll(/"((?:[^"]|"")*)"/g)].map(m=>m[1].replace(/""/g,'"'));
- if(cell==='A4') return [parts[0]||'',coop.cnpj,parts[1]||'',coop.representante,parts[2]||'',coop.cpfRep,...parts.slice(3)].join('').replace(/\\s+/g,' ').trim();
- if(cell==='A14') return [parts[0]||'',coop.representante,parts[1]||'',coop.cpfRep,...parts.slice(2)].join('').replace(/\\s+/g,' ').trim();
+ if(cell==='A4') return [parts[0]||'',coop.cnpj,parts[1]||'',coop.representante,parts[2]||'',coop.cpfRep,...parts.slice(3)].join('').replace(/\s+/g,' ').trim();
+ if(cell==='A14') return [parts[0]||'',coop.representante,parts[1]||'',coop.cpfRep,...parts.slice(2)].join('').replace(/\s+/g,' ').trim();
  return parts.join('').trim();
 }
 function p(text:string,bold=false){return new Paragraph({spacing:{after:100},children:[new TextRun({text,bold})]});}
